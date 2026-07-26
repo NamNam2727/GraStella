@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0, viewport-fit=cover">
+  <title>ブロックくずし</title>
+  <style>
+    /* iOS特有の長押し時の挙動をすべて無効化 */
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #111;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      touch-action: none; 
+      -webkit-touch-callout: none; 
+      -webkit-user-select: none;   
+      user-select: none;           
+      -webkit-tap-highlight-color: transparent; 
+      cursor: crosshair;
+    }
+
+    #game-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      z-index: 1; 
+    }
+
+    #ui-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      box-sizing: border-box;
+      z-index: 10; 
+    }
+    
+    /* --- タイトル画面 --- */
+    #title-screen {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.4);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      pointer-events: auto; /* 全画面をタップ可能に */
+      z-index: 50;
+      cursor: pointer;
+    }
+    
+    .blocky-title {
+      font-size: 56px;
+      font-weight: 900;
+      margin-bottom: 50px;
+      text-align: center;
+      letter-spacing: 2px;
+      text-shadow: 
+        0 4px 0px #333,
+        0 10px 15px rgba(0,0,0,0.8);
+      display: flex;
+      flex-direction: column;
+      gap: 15px; 
+      align-items: center;
+    }
+    .title-line {
+      display: flex;
+      gap: 5px; 
+    }
+    .blocky-title span {
+      display: inline-block;
+      padding: 0 4px;
+    }
+    
+    .title-line:nth-child(1) span:nth-child(1) { color: #ff4757; transform: translateY(-5px) rotate(-6deg); }
+    .title-line:nth-child(1) span:nth-child(2) { color: #ffa502; transform: translateY(5px) rotate(4deg); }
+    .title-line:nth-child(1) span:nth-child(3) { color: #2ed573; transform: translateY(-2px) rotate(-3deg); }
+    .title-line:nth-child(1) span:nth-child(4) { color: #1e90ff; transform: translateY(4px) rotate(5deg); }
+    
+    .title-line:nth-child(2) span:nth-child(1) { color: #ff6b81; transform: translateY(-4px) rotate(-4deg); }
+    .title-line:nth-child(2) span:nth-child(2) { color: #a29bfe; transform: translateY(2px) rotate(6deg); }
+    .title-line:nth-child(2) span:nth-child(3) { color: #00d2d3; transform: translateY(-3px) rotate(-5deg); }
+
+    #tap-to-start {
+      color: #ffffff;
+      font-size: 20px;
+      font-weight: bold;
+      letter-spacing: 2px;
+      animation: blink 1.5s infinite ease-in-out;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.2; }
+    }
+
+    /* --- プレイ画面UI --- */
+    #play-screen {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    /* スコア表示（最下部に配置） */
+    #score-display {
+      position: absolute;
+      bottom: calc(env(safe-area-inset-bottom, 20px) + 30px);
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 40px; 
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 0 10px #ff9f43, 0 0 20px #e15f41, 0 4px 4px rgba(0,0,0,0.8);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    @keyframes pop {
+      0% { transform: translateX(-50%) scale(1); }
+      50% { transform: translateX(-50%) scale(1.3); }
+      100% { transform: translateX(-50%) scale(1); }
+    }
+
+    /* 左上のボタン群 */
+    #left-buttons {
+      position: absolute;
+      top: env(safe-area-inset-top, 20px);
+      left: env(safe-area-inset-left, 20px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .btn {
+      padding: 12px 18px;
+      font-size: 16px;
+      font-weight: bold;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+      transition: transform 0.1s, box-shadow 0.1s;
+      white-space: nowrap;
+    }
+    .btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 3px rgba(0,0,0,0.5);
+    }
+    
+    #finish-btn { background: linear-gradient(135deg, #e84393, #d63031); }
+    #reset-btn { background: linear-gradient(135deg, #0984e3, #74b9ff); }
+    #drop-btn { background: linear-gradient(135deg, #00b894, #55efc4); }
+
+    /* 右上の武器選択 */
+    #weapon-select {
+      position: absolute;
+      top: env(safe-area-inset-top, 20px);
+      right: env(safe-area-inset-right, 20px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .weapon-option {
+      padding: 10px 16px;
+      background: rgba(0, 0, 0, 0.6);
+      color: #fff;
+      border: 2px solid transparent;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 15px;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .weapon-option.active[data-weapon="cannon"] {
+      background: rgba(108, 92, 231, 0.8);
+      border-color: #a29bfe;
+      box-shadow: 0 0 12px rgba(108, 92, 231, 0.5);
+    }
+    .weapon-option.active[data-weapon="bomb"] {
+      background: rgba(255, 71, 87, 0.8);
+      border-color: #ff6b81;
+      box-shadow: 0 0 12px rgba(255, 71, 87, 0.5);
+    }
+    .weapon-option.active[data-weapon="machinegun"] {
+      background: rgba(9, 132, 227, 0.8);
+      border-color: #74b9ff;
+      box-shadow: 0 0 12px rgba(9, 132, 227, 0.5);
+    }
+
+    /* 警告メッセージ */
+    #warning-msg {
+      position: absolute;
+      top: 30%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background-color: rgba(255, 71, 87, 0.9);
+      color: white;
+      padding: 16px 32px;
+      border-radius: 12px;
+      font-size: 20px;
+      font-weight: bold;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      z-index: 30;
+      box-shadow: 0 8px 16px rgba(0,0,0,0.5);
+      white-space: nowrap;
+    }
+    #warning-msg.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.1);
+    }
+
+    /* --- 満足した（終了確認）ダイアログ --- */
+    #confirm-dialog {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.75);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      pointer-events: auto;
+      z-index: 100;
+    }
+    .dialog-content {
+      background: #2d3436;
+      padding: 30px;
+      border-radius: 16px;
+      text-align: center;
+      color: white;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.8);
+    }
+    .dialog-content h2 { margin: 0 0 20px 0; font-size: 28px; }
+    .dialog-buttons {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+    .dialog-buttons button {
+      padding: 12px 30px;
+      font-size: 20px;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      color: white;
+    }
+    #confirm-yes { background: #ff4757; }
+    #confirm-no { background: #74b9ff; color: #111;}
+    .dialog-note {
+      font-size: 13px;
+      color: #b2bec3;
+      margin: 0;
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+</head>
+<body>
+
+  <div id="game-container"></div>
+
+  <div id="ui-layer">
+    <!-- タイトル画面 -->
+    <div id="title-screen">
+      <h1 class="blocky-title">
+        <div class="title-line">
+          <span>ブ</span>
+          <span>ロ</span>
+          <span>ッ</span>
+          <span>ク</span>
+        </div>
+        <div class="title-line">
+          <span>く</span>
+          <span>ず</span>
+          <span>し</span>
+        </div>
+      </h1>
+      <p id="tap-to-start">タップで開始</p>
+    </div>
+
+    <!-- プレイ中画面 -->
+    <div id="play-screen" style="display: none;">
+      
+      <!-- スコア表示 (最下部へ) -->
+      <div id="score-display">SCORE: <span id="score-val">0</span></div>
+
+      <!-- 左ボタン群 -->
+      <div id="left-buttons">
+        <button id="finish-btn" class="btn">⬆️ 満足した</button>
+        <button id="reset-btn" class="btn">🔄 いれかえ</button>
+        <button id="drop-btn" class="btn">⬇️ おかわり</button>
+      </div>
+      
+      <!-- 右ボタン群 -->
+      <div id="weapon-select">
+        <div class="weapon-option active" data-weapon="cannon">⚫️ 鉄球</div>
+        <div class="weapon-option" data-weapon="bomb">💣 爆弾</div>
+        <div class="weapon-option" data-weapon="machinegun">🔫 マシンガン</div>
+      </div>
+
+      <div id="warning-msg">おかわりは3回までだよ！</div>
+    </div>
+
+    <!-- 終了確認ダイアログ -->
+    <div id="confirm-dialog" style="display: none;">
+      <div class="dialog-content">
+        <h2>本当に満足した？</h2>
+        <div class="dialog-buttons">
+          <button id="confirm-yes">はい</button>
+          <button id="confirm-no">いいえ</button>
+        </div>
+        <p class="dialog-note">※はいを選ぶとスコアが送信されタイトル画面に戻ります。</p>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    document.addEventListener('contextmenu', event => event.preventDefault());
+    document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+
+    // --- ゲームの状態管理 ---
+    let gameState = 'TITLE';
+    
+    let actualScore = 0;
+    let displayedScore = 0;
+
+    let scene, camera, renderer;
+    let world;
+    
+    const meshes = [];
+    const bodies = [];
+    
+    let blocks = [];
+    const balls = []; 
+    const roomMeshes = []; 
+    const explosionsToProcess = [];
+
+    const particles = [];
+    const particleGeo = new THREE.BoxGeometry(0.3, 0.3, 0.3); 
+    const blasts = [];
+    const blastGeo = new THREE.SphereGeometry(1, 32, 32); 
+    
+    const machineGunBullets = [];
+    const mgBulletGeo = new THREE.CylinderGeometry(0.08, 0.08, 2, 8);
+    mgBulletGeo.rotateX(Math.PI / 2); 
+    const mgBulletMat = new THREE.MeshBasicMaterial({ color: 0xffdd00 }); 
+    
+    let wallMat, floorMat, blockMat, ballMat;
+    
+    let currentWeapon = 'cannon'; 
+    let refillCount = 0; 
+    let warningTimeout;  
+    
+    const cameraTarget = new THREE.Vector3(0, 8, 0); 
+    const spherical = { radius: 25, theta: 0, phi: 1.48 }; 
+    let isPointerDown = false;
+    let isDraggingCamera = false;
+    let pointerDownPos = { x: 0, y: 0 };
+    let previousPointerPos = { x: 0, y: 0 };
+    let pointerPos = { x: 0, y: 0 };
+    
+    let lastShootTime = 0;
+    const MACHINE_GUN_FIRE_RATE = 80; 
+
+    let shakeTime = 0;
+    let shakeIntensity = 0;
+
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const clock = new THREE.Clock();
+
+    init();
+    animate();
+
+    function init() {
+      const container = document.getElementById('game-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x1a1a24); 
+      scene.fog = new THREE.Fog(0x1a1a24, 20, 80);
+
+      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+      
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+      scene.add(ambientLight);
+
+      const pointLight1 = new THREE.PointLight(0xffffff, 0.7, 100);
+      pointLight1.position.set(0, 35, 0);
+      pointLight1.castShadow = true;
+      scene.add(pointLight1);
+
+      const pointLight2 = new THREE.PointLight(0xffffff, 0.5, 100);
+      pointLight2.position.set(0, 15, 20);
+      scene.add(pointLight2);
+
+      world = new CANNON.World();
+      world.gravity.set(0, -9.82, 0);
+      world.broadphase = new CANNON.NaiveBroadphase();
+      world.solver.iterations = 20;
+
+      wallMat = new CANNON.Material("wall");
+      floorMat = new CANNON.Material("floor");
+      blockMat = new CANNON.Material("block");
+      ballMat = new CANNON.Material("ball");
+
+      world.addContactMaterial(new CANNON.ContactMaterial(wallMat, blockMat, { friction: 0.3, restitution: 0.8 }));
+      world.addContactMaterial(new CANNON.ContactMaterial(floorMat, blockMat, { friction: 0.8, restitution: 0.05 }));
+      world.addContactMaterial(new CANNON.ContactMaterial(blockMat, blockMat, { friction: 0.5, restitution: 0.05 }));
+      world.addContactMaterial(new CANNON.ContactMaterial(wallMat, ballMat, { friction: 0.5, restitution: 0.4 })); 
+      world.addContactMaterial(new CANNON.ContactMaterial(floorMat, ballMat, { friction: 0.5, restitution: 0.4 }));
+
+      createRoom();
+      buildTowers();
+
+      window.addEventListener('resize', onWindowResize);
+      
+      window.addEventListener('pointerdown', onPointerDown, { passive: false });
+      window.addEventListener('pointermove', onPointerMove, { passive: false });
+      window.addEventListener('pointerup', onPointerUp, { passive: false });
+      window.addEventListener('pointercancel', onPointerUp, { passive: false });
+
+      // --- UI イベント登録 ---
+      
+      document.getElementById('title-screen').addEventListener('pointerdown', (e) => {
+        if(gameState === 'TITLE') {
+          startGame();
+          e.stopPropagation(); 
+        }
+      });
+      
+      document.getElementById('finish-btn').addEventListener('click', () => {
+        gameState = 'CONFIRM';
+        document.getElementById('confirm-dialog').style.display = 'flex';
+      });
+      document.getElementById('confirm-no').addEventListener('click', () => {
+        gameState = 'PLAYING';
+        document.getElementById('confirm-dialog').style.display = 'none';
+      });
+      document.getElementById('confirm-yes').addEventListener('click', () => {
+        submitAndFinish();
+      });
+
+      document.getElementById('reset-btn').addEventListener('click', () => {
+        resetGame();
+      });
+      document.getElementById('drop-btn').addEventListener('click', () => {
+        dropTower();
+      });
+      
+      document.querySelectorAll('.weapon-option, .btn, .dialog-content').forEach(el => {
+        el.addEventListener('contextmenu', e => e.preventDefault());
+        el.addEventListener('pointerdown', e => e.stopPropagation()); 
+      });
+
+      document.querySelectorAll('.weapon-option').forEach(el => {
+        el.addEventListener('click', (e) => {
+          document.querySelectorAll('.weapon-option').forEach(opt => opt.classList.remove('active'));
+          e.currentTarget.classList.add('active');
+          currentWeapon = e.currentTarget.dataset.weapon;
+        });
+      });
+    }
+
+    function addScore(points) {
+      if (gameState !== 'PLAYING') return;
+      if (points < 1) return; 
+      actualScore += Math.floor(points);
+    }
+
+    function updateScoreDisplay() {
+      if (actualScore !== displayedScore) {
+        displayedScore = actualScore;
+        const scoreEl = document.getElementById('score-val');
+        const scoreContainer = document.getElementById('score-display');
+        
+        scoreEl.innerText = displayedScore;
+        
+        scoreContainer.style.animation = 'none';
+        void scoreContainer.offsetWidth; 
+        scoreContainer.style.animation = 'pop 0.1s ease-out';
+      }
+    }
+
+    function submitAndFinish() {
+      console.log("【スコア送信処理】SCORE:", actualScore);
+      // Example: GravitySDK.submitScore(actualScore);
+      
+      document.getElementById('confirm-dialog').style.display = 'none';
+      document.getElementById('play-screen').style.display = 'none';
+      
+      document.getElementById('title-screen').style.display = 'flex';
+      
+      gameState = 'TITLE'; 
+    }
+
+    function startGame() {
+      resetGame();
+      
+      actualScore = 0;
+      displayedScore = 0;
+      document.getElementById('score-val').innerText = displayedScore;
+      
+      spherical.theta = 0;
+      spherical.phi = 1.48;
+
+      document.getElementById('title-screen').style.display = 'none';
+      document.getElementById('play-screen').style.display = 'block';
+      
+      gameState = 'PLAYING';
+    }
+
+    function createRoom() {
+      const w = 50, h = 40, d = 50, t = 2;
+      const wallColor = 0x2d3436; 
+
+      const walls = [
+        { x: 0, y: -t/2, z: 0, sx: w+t*2, sy: t, sz: d+t*2, isFloor: true }, 
+        { x: 0, y: h+t/2, z: 0, sx: w+t*2, sy: t, sz: d+t*2, isFloor: false }, 
+        { x: -w/2-t/2, y: h/2, z: 0, sx: t, sy: h, sz: d+t*2, isFloor: false }, 
+        { x: w/2+t/2, y: h/2, z: 0, sx: t, sy: h, sz: d+t*2, isFloor: false }, 
+        { x: 0, y: h/2, z: -d/2-t/2, sx: w, sy: h, sz: t, isFloor: false }, 
+        { x: 0, y: h/2, z: d/2+t/2, sx: w, sy: h, sz: t, isFloor: false }  
+      ];
+
+      walls.forEach(wd => {
+        const geo = new THREE.BoxGeometry(wd.sx, wd.sy, wd.sz);
+        const mat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.9 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(wd.x, wd.y, wd.z);
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+
+        const shape = new CANNON.Box(new CANNON.Vec3(wd.sx/2, wd.sy/2, wd.sz/2));
+        const bodyMat = wd.isFloor ? floorMat : wallMat;
+        const body = new CANNON.Body({ mass: 0, shape: shape, material: bodyMat });
+        body.position.set(wd.x, wd.y, wd.z);
+        world.addBody(body);
+        
+        roomMeshes.push(mesh); 
+      });
+
+      const addGrid = (x, y, z, rx, ry, rz, size) => {
+        const grid = new THREE.GridHelper(size, size/2, 0x00d2d3, 0x00d2d3);
+        grid.material.opacity = 0.15;
+        grid.material.transparent = true;
+        grid.position.set(x, y, z);
+        grid.rotation.set(rx, ry, rz);
+        scene.add(grid);
+      };
+      
+      addGrid(0, 0.1, 0, 0, 0, 0, 50); 
+      addGrid(0, 39.9, 0, 0, 0, 0, 50); 
+      addGrid(-24.9, 20, 0, 0, 0, Math.PI/2, 50); 
+      addGrid(24.9, 20, 0, 0, 0, Math.PI/2, 50); 
+      addGrid(0, 20, -24.9, Math.PI/2, 0, 0, 50); 
+    }
+
+    function buildTowers() {
+      createBlockWall(0, 0, 5, 2, 8, 0);   
+      createBlockWall(-8, 3, 2, 2, 6, 0);  
+      createBlockWall(8, 3, 2, 2, 6, 0);   
+    }
+
+    function dropTower() {
+      if (refillCount < 3) {
+        createBlockWall(0, 0, 5, 2, 8, 15);
+        refillCount++;
+      } else {
+        showWarningMessage("おかわりは3回までだよ！");
+      }
+    }
+
+    function showWarningMessage(msg) {
+      const warningEl = document.getElementById('warning-msg');
+      warningEl.innerText = msg;
+      warningEl.classList.add('show');
+      
+      clearTimeout(warningTimeout);
+      warningTimeout = setTimeout(() => {
+        warningEl.classList.remove('show');
+      }, 2000);
+    }
+
+    function createBlockWall(offsetX, offsetZ, width, depth, height, startY = 0) {
+      const blockSize = 1.2;
+      const mass = 1.0;
+      const gap = 0.02;
+
+      const boxGeo = new THREE.BoxGeometry(blockSize, blockSize, blockSize);
+      const boxShape = new CANNON.Box(new CANNON.Vec3(blockSize/2, blockSize/2, blockSize/2));
+
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          for (let z = 0; z < depth; z++) {
+            const color = new THREE.Color().setHSL(Math.random(), 0.8, 0.6);
+            const boxMat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.2, metalness: 0.1 });
+            
+            const mesh = new THREE.Mesh(boxGeo, boxMat);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            
+            const body = new CANNON.Body({ mass: mass, shape: boxShape, material: blockMat });
+            
+            const posX = offsetX + (x - width/2 + 0.5) * (blockSize + gap);
+            const posY = startY + blockSize/2 + y * (blockSize + gap) + 0.1;
+            const posZ = offsetZ + (z - depth/2 + 0.5) * (blockSize + gap);
+            
+            body.position.set(posX, posY, posZ);
+            if (startY > 0) {
+              body.quaternion.setFromEuler((Math.random()-0.5)*0.1, (Math.random()-0.5)*0.1, (Math.random()-0.5)*0.1);
+            }
+            mesh.position.copy(body.position);
+            mesh.quaternion.copy(body.quaternion);
+            
+            body.addEventListener("collide", function(e) {
+              const rv = Math.abs(e.contact.getImpactVelocityAlongNormal());
+              if (rv > 3) {
+                if (gameState === 'PLAYING') addScore(rv * 1.5);
+              }
+            });
+
+            scene.add(mesh);
+            world.addBody(body);
+            
+            meshes.push(mesh);
+            bodies.push(body);
+            blocks.push({ mesh, body });
+          }
+        }
+      }
+    }
+
+    function onPointerDown(event) {
+      if (gameState !== 'PLAYING') return; 
+      event.preventDefault();
+      
+      isPointerDown = true;
+      isDraggingCamera = false;
+      pointerDownPos = { x: event.clientX, y: event.clientY };
+      previousPointerPos = { x: event.clientX, y: event.clientY };
+      pointerPos = { x: event.clientX, y: event.clientY };
+      
+      if (currentWeapon === 'machinegun') {
+        shootMachineGun(pointerPos.x, pointerPos.y);
+        lastShootTime = performance.now();
+      }
+    }
+
+    function onPointerMove(event) {
+      if (!isPointerDown || gameState !== 'PLAYING') return;
+      event.preventDefault();
+      
+      pointerPos = { x: event.clientX, y: event.clientY };
+      
+      const dx = event.clientX - pointerDownPos.x;
+      const dy = event.clientY - pointerDownPos.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      
+      if (distance > 10) {
+        isDraggingCamera = true;
+      }
+      
+      if (isDraggingCamera) {
+        const deltaX = event.clientX - previousPointerPos.x;
+        const deltaY = event.clientY - previousPointerPos.y;
+        
+        spherical.theta -= deltaX * 0.005; 
+        spherical.phi -= deltaY * 0.005;
+        
+        // 【修正】床スレスレ（めり込まない）角度の限界値を1.85に設定
+        spherical.phi = Math.max(0.1, Math.min(1.85, spherical.phi));
+      }
+      
+      previousPointerPos = { x: event.clientX, y: event.clientY };
+    }
+
+    function onPointerUp(event) {
+      if (!isPointerDown || gameState !== 'PLAYING') return;
+      event.preventDefault();
+      
+      isPointerDown = false;
+      
+      if (!isDraggingCamera) {
+        if (currentWeapon === 'cannon') {
+          shootCannon(event.clientX, event.clientY);
+        } else if (currentWeapon === 'bomb') {
+          shootBomb(event.clientX, event.clientY);
+        }
+      }
+    }
+
+    function shootCannon(clientX, clientY) {
+      mouse.x = (clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const direction = raycaster.ray.direction;
+      
+      const radius = 0.8;
+      const mass = 150; 
+      const velocity = 85; 
+
+      const sphereGeo = new THREE.SphereGeometry(radius, 16, 16);
+      const sphereMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.6, metalness: 0.8 });
+      const mesh = new THREE.Mesh(sphereGeo, sphereMat);
+      mesh.castShadow = true;
+      scene.add(mesh);
+
+      const shape = new CANNON.Sphere(radius);
+      const body = new CANNON.Body({ mass: mass, shape: shape, material: ballMat });
+      
+      const startPos = new THREE.Vector3().copy(camera.position);
+      startPos.add(direction.clone().multiplyScalar(3)); 
+      body.position.copy(startPos);
+      
+      body.velocity.set(direction.x * velocity, direction.y * velocity, direction.z * velocity);
+
+      body.addEventListener("collide", function(e) {
+        const relativeVelocity = e.contact.getImpactVelocityAlongNormal();
+        if (Math.abs(relativeVelocity) > 10) {
+          if (gameState === 'PLAYING') addScore(Math.abs(relativeVelocity) * 3);
+
+          const contactPoint = e.contact.bi.position.vadd(e.contact.ri);
+          let hitColor = 0x222222; 
+          const hitBlock = blocks.find(b => b.body === e.body);
+          if (hitBlock) hitColor = hitBlock.mesh.material.color;
+
+          createSparks(contactPoint.x, contactPoint.y, contactPoint.z, 8, 12, hitColor);
+          triggerShake(0.15, Math.min(Math.abs(relativeVelocity) * 0.015, 0.4));
+        }
+      });
+
+      world.addBody(body);
+      meshes.push(mesh);
+      bodies.push(body);
+      balls.push({ mesh, body });
+      
+      if (balls.length > 20) {
+        removeObject(balls[0]);
+        balls.shift();
+      }
+      
+      triggerShake(0.15, 0.3); 
+    }
+
+    function shootBomb(clientX, clientY) {
+      mouse.x = (clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const direction = raycaster.ray.direction;
+      
+      const radius = 0.8;
+      const mass = 40; 
+      const velocity = 120; 
+
+      const sphereGeo = new THREE.SphereGeometry(radius, 16, 16);
+      const sphereMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.9 });
+      const mesh = new THREE.Mesh(sphereGeo, sphereMat);
+      mesh.castShadow = true;
+      scene.add(mesh);
+
+      const shape = new CANNON.Sphere(radius);
+      const body = new CANNON.Body({ mass: mass, shape: shape, material: ballMat });
+      
+      const startPos = new THREE.Vector3().copy(camera.position);
+      startPos.add(direction.clone().multiplyScalar(3)); 
+      body.position.copy(startPos);
+      
+      body.velocity.set(direction.x * velocity, direction.y * velocity, direction.z * velocity);
+      body.hasExploded = false;
+
+      body.addEventListener("collide", function(e) {
+        if (body.hasExploded) return;
+        const relativeVelocity = e.contact.getImpactVelocityAlongNormal();
+        if (Math.abs(relativeVelocity) < 5) return;
+
+        body.hasExploded = true;
+        const contactPoint = e.contact.bi.position.vadd(e.contact.ri);
+
+        explosionsToProcess.push({
+          position: new CANNON.Vec3(contactPoint.x, contactPoint.y, contactPoint.z),
+          ball: { mesh: mesh, body: body }
+        });
+      });
+
+      world.addBody(body);
+      meshes.push(mesh);
+      bodies.push(body);
+      balls.push({ mesh, body });
+      
+      if (balls.length > 15) {
+        removeObject(balls[0]);
+        balls.shift();
+      }
+      triggerShake(0.1, 0.2); 
+    }
+
+    function shootMachineGun(clientX, clientY) {
+      mouse.x = (clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const direction = raycaster.ray.direction;
+      
+      const targetMeshes = [...blocks.map(b => b.mesh), ...roomMeshes];
+      const intersects = raycaster.intersectObjects(targetMeshes);
+      
+      const hitEvents = [];
+      let finalHitPoint = null;
+      let blockHitCount = 0;
+      
+      for (let i = 0; i < intersects.length; i++) {
+        const hit = intersects[i];
+        const mesh = hit.object;
+        const blockIndex = blocks.findIndex(b => b.mesh === mesh);
+        
+        if (blockIndex !== -1) {
+          hitEvents.push({
+            type: 'block',
+            point: hit.point,
+            distance: hit.distance,
+            block: blocks[blockIndex],
+            color: mesh.material.color,
+            triggered: false
+          });
+          blockHitCount++;
+          if (blockHitCount >= 2) { 
+            finalHitPoint = hit.point;
+            break;
+          }
+        } else {
+          hitEvents.push({
+            type: 'wall',
+            point: hit.point,
+            distance: hit.distance,
+            triggered: false
+          });
+          finalHitPoint = hit.point;
+          break;
+        }
+      }
+      
+      if (!finalHitPoint) {
+        finalHitPoint = camera.position.clone().add(direction.clone().multiplyScalar(100));
+      }
+      
+      const mesh = new THREE.Mesh(mgBulletGeo, mgBulletMat);
+      const startPos = camera.position.clone().add(direction.clone().multiplyScalar(3)); 
+      mesh.position.copy(startPos);
+      mesh.lookAt(finalHitPoint); 
+      scene.add(mesh);
+      
+      machineGunBullets.push({
+        mesh: mesh,
+        direction: direction,
+        speed: 250, 
+        hitEvents: hitEvents,
+        endDistance: startPos.distanceTo(finalHitPoint),
+        currentDistance: 0 
+      });
+      
+      triggerShake(0.08, 0.25, true);
+      
+      // マシンガンの反動（見上げの反発）も0.1を限界に設定
+      spherical.phi = Math.max(0.1, spherical.phi - 0.008);
+    }
+
+    function createBombExplosion(x, y, z) {
+      const blastMat = new THREE.MeshBasicMaterial({ color: 0xff2200, transparent: true, opacity: 0.85, depthWrite: false });
+      const blastMesh = new THREE.Mesh(blastGeo, blastMat);
+      blastMesh.position.set(x, y, z);
+      blastMesh.scale.set(0.8, 0.8, 0.8); 
+      scene.add(blastMesh);
+      
+      blasts.push({ mesh: blastMesh, life: 1.0, targetScale: 4.0 });
+      createSparks(x, y, z, 15, 15);
+    }
+
+    function createSparks(x, y, z, count = 5, speed = 8, colorOverride = null) {
+      for (let i = 0; i < count; i++) {
+        let color = colorOverride;
+        if (!color) {
+          const colors = [0xff4757, 0xffa502, 0xeccc68];
+          color = colors[Math.floor(Math.random() * colors.length)];
+        }
+        
+        const particleMat = new THREE.MeshBasicMaterial({ color: color });
+        const mesh = new THREE.Mesh(particleGeo, particleMat);
+        mesh.position.set(x, y, z);
+        scene.add(mesh);
+        
+        const velocity = new THREE.Vector3(
+          (Math.random() - 0.5) * speed,
+          Math.random() * speed + (speed/2),
+          (Math.random() - 0.5) * speed
+        );
+        particles.push({ mesh: mesh, velocity: velocity, life: 0.4 + Math.random() * 0.3 });
+      }
+    }
+    
+    function createMachineGunSparks(x, y, z, color) {
+      const particleCount = 5;
+      for (let i = 0; i < particleCount; i++) {
+        const particleMat = new THREE.MeshBasicMaterial({ color: color });
+        const mesh = new THREE.Mesh(particleGeo, particleMat);
+        mesh.scale.set(0.6, 0.6, 0.6); 
+        mesh.position.set(x, y, z);
+        scene.add(mesh);
+        
+        const velocity = new THREE.Vector3(
+          (Math.random() - 0.5) * 20,
+          Math.random() * 15 + 5,
+          (Math.random() - 0.5) * 20
+        );
+        particles.push({ mesh: mesh, velocity: velocity, life: 0.3 + Math.random() * 0.2 });
+      }
+    }
+
+    function updateEffects(dt) {
+      for (let i = machineGunBullets.length - 1; i >= 0; i--) {
+        const b = machineGunBullets[i];
+        const moveDist = b.speed * dt;
+        b.currentDistance += moveDist;
+        
+        b.mesh.position.addScaledVector(b.direction, moveDist);
+        
+        b.hitEvents.forEach(hit => {
+          const adjustedDistance = hit.distance - 3; 
+          
+          if (!hit.triggered && b.currentDistance >= adjustedDistance) {
+            hit.triggered = true;
+            
+            if (hit.type === 'block') {
+              const forceMag = 55; 
+              const force = b.direction.clone().multiplyScalar(forceMag);
+              const worldPoint = new CANNON.Vec3(hit.point.x, hit.point.y, hit.point.z);
+              
+              hit.block.body.applyImpulse(new CANNON.Vec3(force.x, force.y, force.z), worldPoint);
+              addScore(forceMag * 0.5);
+              createMachineGunSparks(hit.point.x, hit.point.y, hit.point.z, hit.color);
+            } 
+            else if (hit.type === 'wall') {
+              createSparks(hit.point.x, hit.point.y, hit.point.z, 4, 10);
+            }
+          }
+        });
+        
+        if (b.currentDistance >= b.endDistance) {
+          scene.remove(b.mesh);
+          b.mesh.geometry.dispose();
+          b.mesh.material.dispose();
+          machineGunBullets.splice(i, 1);
+        }
+      }
+
+      for (let i = blasts.length - 1; i >= 0; i--) {
+        const b = blasts[i];
+        b.life -= dt * 3.0;
+        if (b.life <= 0) {
+          scene.remove(b.mesh);
+          b.mesh.material.dispose();
+          blasts.splice(i, 1);
+        } else {
+          const progress = 1.0 - b.life; 
+          const easeOut = 1 - Math.pow(1 - progress, 3);
+          const currentScale = 0.8 + (b.targetScale - 0.8) * easeOut;
+          b.mesh.scale.set(currentScale, currentScale, currentScale);
+          b.mesh.material.opacity = b.life;
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.mesh.position.addScaledVector(p.velocity, dt);
+        p.mesh.rotation.x += p.velocity.y * dt;
+        p.mesh.rotation.y += p.velocity.x * dt;
+        p.velocity.y -= 20 * dt; 
+        p.life -= dt * 1.5;
+        const scale = Math.max(p.life, 0);
+        p.mesh.scale.set(scale, scale, scale);
+        
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          p.mesh.material.dispose();
+          particles.splice(i, 1);
+        }
+      }
+    }
+
+    function triggerShake(duration, intensity, force = false) {
+      if (force || intensity > shakeIntensity) {
+        shakeTime = duration;
+        shakeIntensity = intensity;
+      }
+    }
+
+    function updateCamera(dt) {
+      const cx = cameraTarget.x + spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta);
+      const cy = cameraTarget.y + spherical.radius * Math.cos(spherical.phi);
+      const cz = cameraTarget.z + spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta);
+      
+      camera.position.set(cx, cy, cz);
+      camera.lookAt(cameraTarget);
+      
+      if (shakeTime > 0) {
+        const offsetX = (Math.random() - 0.5) * shakeIntensity;
+        const offsetY = (Math.random() - 0.5) * shakeIntensity;
+        camera.translateX(offsetX);
+        camera.translateY(offsetY);
+        shakeTime -= dt;
+        shakeIntensity *= 0.9;
+      }
+    }
+
+    function removeObject(obj) {
+      scene.remove(obj.mesh);
+      world.remove(obj.body);
+      
+      const index = bodies.indexOf(obj.body);
+      if (index !== -1) {
+        bodies.splice(index, 1);
+        meshes.splice(index, 1);
+      }
+    }
+
+    function resetGame() {
+      const blocksToRemove = [...blocks];
+      blocksToRemove.forEach(block => removeObject(block));
+      blocks = [];
+      
+      const ballsToRemove = [...balls];
+      ballsToRemove.forEach(ball => removeObject(ball));
+      balls.length = 0;
+      
+      explosionsToProcess.length = 0;
+      refillCount = 0; 
+      
+      buildTowers();
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const dt = clock.getDelta();
+      
+      if (dt > 0) {
+        if (gameState === 'TITLE') {
+          spherical.theta -= dt * 0.3;
+        }
+
+        const physicsDt = Math.min(dt, 0.1); 
+        world.step(1 / 120, physicsDt, 10);
+        
+        if (gameState === 'PLAYING') {
+          if (isPointerDown && currentWeapon === 'machinegun') {
+            const now = performance.now();
+            if (now - lastShootTime > MACHINE_GUN_FIRE_RATE) {
+              shootMachineGun(pointerPos.x, pointerPos.y);
+              lastShootTime = now;
+            }
+          }
+        }
+
+        if (explosionsToProcess.length > 0) {
+          explosionsToProcess.forEach(exp => {
+            createBombExplosion(exp.position.x, exp.position.y, exp.position.z);
+            triggerShake(0.2, 0.7, true); 
+            
+            const explosionRadius = 4.0; 
+            const explosionForce = 70;   
+
+            blocks.forEach(block => {
+              const distance = block.body.position.distanceTo(exp.position);
+              if (distance < explosionRadius) {
+                const direction = block.body.position.vsub(exp.position);
+                direction.normalize(); 
+                const force = (explosionRadius - distance) * explosionForce;
+                const impulse = new CANNON.Vec3(direction.x * force, direction.y * force, direction.z * force);
+                impulse.y += force * 0.5;
+                
+                block.body.applyImpulse(impulse, block.body.position);
+                addScore(force * 0.8);
+              }
+            });
+
+            removeObject(exp.ball);
+            const ballIndex = balls.indexOf(exp.ball);
+            if (ballIndex > -1) balls.splice(ballIndex, 1);
+          });
+          explosionsToProcess.length = 0;
+        }
+
+        for (let i = 0; i < meshes.length; i++) {
+          if (bodies[i] && meshes[i]) {
+            meshes[i].position.copy(bodies[i].position);
+            meshes[i].quaternion.copy(bodies[i].quaternion);
+          }
+        }
+        
+        updateEffects(physicsDt);
+      }
+
+      if (gameState === 'PLAYING') {
+        updateScoreDisplay();
+      }
+
+      updateCamera(dt);
+      renderer.render(scene, camera);
+    }
+  </script>
+</body>
+</html>
+
+
