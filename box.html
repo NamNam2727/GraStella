@@ -120,7 +120,7 @@
     /* スコア表示（最下部に配置） */
     #score-display {
       position: absolute;
-      bottom: calc(env(safe-area-inset-bottom, 20px) + 30px);
+      bottom: 10px; /* ホームバーを避けずに下ギリギリに配置 */
       left: 50%;
       transform: translateX(-50%);
       font-size: 40px; 
@@ -894,9 +894,7 @@
       });
       
       triggerShake(0.08, 0.25, true);
-      
-      // マシンガンの反動（見上げの反発）も0.1を限界に設定
-      spherical.phi = Math.max(0.1, spherical.phi - 0.008);
+      spherical.phi = Math.max(-Math.PI / 4, spherical.phi - 0.008);
     }
 
     function createBombExplosion(x, y, z) {
